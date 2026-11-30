@@ -23,7 +23,12 @@ const reading = JSON.parse(readFileSync("content/reading.json", "utf8"));
 // Until a Goodreads profile is set, the Reading page shows a sample shelf (Otis Chandler's, who founded Goodreads; user 1).
 // The editor says so in the two places it matters, and the warning goes away on the build
 // after a profile is added. YAML double-quoted strings, so no raw double quotes inside.
-const SAMPLE = !String(site.goodreads || "").trim() && reading.show !== false;
+// The Shelf Sync extension's code (src/worker/import.js): 43 characters, the hash of a key only the
+// extension holds, so it is safe in the repository and in /reading/config.json.
+const shelfSyncInput = String(site.shelfSync || "").trim();
+const shelfSync = /^[A-Za-z0-9_-]{43}$/.test(shelfSyncInput) ? shelfSyncInput : null;
+if (shelfSyncInput && !shelfSync) console.warn(`prepare: "${shelfSyncInput.slice(0, 60)}" is not a Shelf Sync code; copy it again from the extension.`);
+const SAMPLE = !String(site.goodreads || "").trim() && !shelfSync && reading.show !== false;
 const sampleWarning = SAMPLE
   ? " ⚠️ Not set yet, so your Reading page shows a sample shelf."
   : "";
@@ -64,7 +69,7 @@ const goodreadsName = goodreadsId ? null : profileNameFrom(goodreadsInput);
 if (goodreadsName) goodreadsId = await resolveProfileName(goodreadsName, (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(5000) })).catch(() => null);
 if (goodreadsInput && !goodreadsId && !goodreadsName) console.warn(`prepare: "${goodreadsInput}" is not a Goodreads profile address; the Reading page stays empty until it is fixed.`);
 mkdirSync("public/reading", { recursive: true });
-write("public/reading/config.json", JSON.stringify({ userId: goodreadsId, ...(goodreadsName && !goodreadsId ? { name: goodreadsName } : {}) }));
+write("public/reading/config.json", JSON.stringify({ userId: goodreadsId, ...(goodreadsName && !goodreadsId ? { name: goodreadsName } : {}), ...(shelfSync ? { extension: shelfSync } : {}) }));
 // And the posts sync, which Medium and Substack feeds to read.
 mkdirSync("public/writing/elsewhere", { recursive: true });
 write("public/writing/elsewhere/config.json", JSON.stringify(postSources));
@@ -136,7 +141,8 @@ singletons:
       - { label: First page, name: cover, widget: select, default: contents, required: false, hint: "What the left page shows under your name.", options: [ { label: "Contents: the list of your sections", value: contents }, { label: "Photos: up to four, taped in", value: photos } ] }
       - { label: Photos, name: photos, widget: list, required: false, max: 4, field: { label: Photo, name: photo, widget: image }, hint: "Up to four, for a first page of photos." }${links("social", "Social links", "Email first, as mailto:you@example.com")}
       - { label: Accent colour, name: accent, widget: select, default: aerospace-orange, hint: "Used for the favicon and the link-preview cards.", options: [ ${accents.map((a) => `{ label: "${a.label}", value: ${a.id}, color: "${a.light}" }`).join(", ")} ] }
-      - { label: Goodreads profile, name: goodreads, widget: string, required: false, sync: reading, hint: "Open your profile on Goodreads and copy its address, e.g. goodreads.com/user/show/12345678-asha-rao. The profile must be public.${sampleWarning}" }
+      - { label: Shelf Sync code, name: shelfSync, widget: string, required: false, hint: "Goodreads no longer lets sites read shelves by themselves. Install the Shelf Sync for Goodreads extension in Chrome, enter this site's address in it, and paste the code it shows here. It then sends your shelves every 12 hours.${sampleWarning}" }
+      - { label: Goodreads profile, name: goodreads, widget: string, required: false, sync: reading, hint: "Only used by older versions of this site: Goodreads closed the feed this read in November 2026. Use Shelf Sync above." }
       - { label: Medium, name: medium, widget: string, required: false, sync: medium, hint: "Your Medium address or @handle. Shows your 10 newest stories.${postsWarning}" }
       - { label: Substack, name: substack, widget: string, required: false, sync: substack, hint: "Your Substack address, e.g. yourname.substack.com. Shows your 20 newest posts.${postsWarning}" }
       - label: Advanced
@@ -262,8 +268,8 @@ site_pages:
     label: Reading
     url: /#reading
     show: reading.show
-    lede: "Your Goodreads shelf, kept up to date by itself. Until you add your profile, the tab shows a sample shelf."
-    fields: [site.goodreads, reading.intro]
+    lede: "Your Goodreads shelf, kept up to date by the Shelf Sync extension. Until it is connected, the tab shows a sample shelf."
+    fields: [site.shelfSync, reading.intro, site.goodreads]
   - { own: pages, entry_url: "/#{slug}" }
 collections:
   - name: writing
@@ -311,7 +317,7 @@ if (process.env.DEMO_EDITOR) {
   write("public/admin/demo.js", `export default ${JSON.stringify(files)};\n`);
 } else if (existsSync("public/admin/demo.js")) rmSync("public/admin/demo.js");
 const feeds = Object.values(postSources).filter(Boolean).map((s) => s.feed).join(" ") || "(none)";
-console.log(`prepare: repo ${repo || "(unknown)"}, owner ${owner || "(unknown)"}, goodreads ${goodreadsId || "(none)"}, posts ${feeds}, editor config written`);
+console.log(`prepare: repo ${repo || "(unknown)"}, owner ${owner || "(unknown)"}, goodreads ${goodreadsId || "(none)"}, shelf sync ${shelfSync ? "paired" : "(none)"}, posts ${feeds}, editor config written`);
 
 // The owner's own styles: content/custom.css, loaded after the template's styles on every page, so
 // it wins. It lives in content/, which template updates never touch. Sites made before it existed
