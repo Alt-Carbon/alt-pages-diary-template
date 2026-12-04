@@ -146,7 +146,6 @@ const BLOCKS = {
       ...(now.length ? [lab(`Now · <span data-field="now.updated">${esc(DATA.nowUpdated)}</span>`), ...now.map(([h, items]) => B(`<p class="nowg" data-field="now.groups"><b>${esc(h)}</b> ${items.join(" ")}</p>`))] : []),
       ...(DATA.contact ? [lab("Contact"), B(`<p data-field="about.contact">${DATA.contact}</p>`)] : []),
       ...(DATA.facts.length ? [B(`<div class="cells" data-field="about.facts">${DATA.facts.map(([k, v]) => `<div><b>${esc(k)}</b>${v}</div>`).join("")}</div>`)] : []),
-      ...(DATA.shortBio ? [lab("Short bio"), B(`<p data-field="about.shortBio">${esc(DATA.shortBio)}</p>`)] : []),
     ];
   },
   writing: s => {

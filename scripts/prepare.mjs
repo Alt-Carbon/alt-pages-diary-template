@@ -196,7 +196,6 @@ singletons:
       - { label: CV, name: cv, widget: file, required: false, hint: "Optional PDF, linked next to Experience." }
       - { label: Contact, name: contact, widget: text, required: false, hint: "Use [text](mailto:you@example.com) for the email link." }
       - { label: Facts, name: facts, widget: list, required: false, collapsed: true, summary: "{{fields.label}}: {{fields.value}}", hint: "Small details not said elsewhere on the page, e.g. where you are based, your time zone, languages.", fields: [ { label: Label, name: label, widget: string }, { label: Value, name: value, widget: string } ] }
-      - { label: Short bio, name: shortBio, widget: text, required: false, hint: "Third person, two sentences. Shown with a Copy button, for anyone introducing you or listing you as a speaker." }
   - name: reading
     label: Reading
     icon: menu_book
@@ -250,7 +249,7 @@ site_pages:
       - site.greeting
       - site.oneLiner
       - { group: Left page, fields: [site.cover, site.photos, site.employer, site.employerUrl, site.place] }
-      - { group: About you, fields: [about.show, site.photo, about.paragraphs, about.experience, about.cv, about.contact, about.facts, about.shortBio] }
+      - { group: About you, fields: [about.show, site.photo, about.paragraphs, about.experience, about.cv, about.contact, about.facts] }
       - { group: Now, fields: [now.show, now.updated, now.groups] }
   - id: writing
     label: Writing
