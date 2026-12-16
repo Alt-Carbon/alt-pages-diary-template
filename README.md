@@ -13,7 +13,7 @@ Everything is a file under `content/`, the same files as the Sidebar template: `
 ## How it is built
 
 - `src/pages/index.astro` reads the content files at build time and hands them to the notebook as one data object.
-- `src/diary/notebook.js` and `notebook.css` draw the notebook in the browser: tabs, pages, the page turn. Each section is a run of blocks that the script measures in a hidden page and lays over as many pages as it needs, so the contents page numbers are real. Before drawing, it fetches `/reading/view.json` from the site's own reading sync, so books change without a rebuild.
+- `src/diary/notebook.js` and `notebook.css` draw the notebook in the browser: tabs, pages, the page turn. Each section is a run of blocks that the script measures in a hidden page and lays over as many pages as it needs, so every section starts on a fresh spread under its own tab. Before drawing, it fetches `/reading/view.json` from the site's own reading sync, so books change without a rebuild.
 - `src/lib/`, `src/worker/`, `scripts/prepare.mjs` and the routes for the favicon, touch icon, link-preview cards (`/og/*.png`), RSS, sitemap and robots are the Sidebar template's, unchanged apart from addresses: a piece is at `/#essay-<its-file-name>`.
 
 ```
@@ -27,7 +27,7 @@ node scripts/check-turn.mjs   # frames of a page turn and the phone layout, from
 
 ## Not yet
 
-No separate addresses per section or piece: sections are tabs at `/#now`, `/#about` and so on, and a piece is at `/#essay-<its-file-name>`. The bookshelf styles of the Sidebar template do not apply; books are a list here.
+No separate addresses per section or piece: sections are tabs at `/#now`, `/#about` and so on, and a piece is at `/#essay-<its-file-name>`. Reading shows one spread of up to six recent reviews, with two-line excerpts. A cover or “My review” opens the full note, and the Goodreads link leads to the full shelf. If no books have reviews, the spread shows recent books instead. See `src/diary/reading.js` and `src/diary/reading.css`.
 
 ## Updates
 

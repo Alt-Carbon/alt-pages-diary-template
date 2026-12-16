@@ -74,7 +74,7 @@ The editor at `/admin` shows the site beside its form. In templates that have th
 
 The book is drawn in the browser by `src/diary/notebook.js`, so the marks are in the HTML strings it builds (`mark(html, field)` puts one on a block's first element). When you add or change a block there, keep its mark. In the editor's preview a click on marked text opens its field instead of turning the page; tabs and links without a mark still turn pages.
 
-The first spread (the `home` section) holds About and Now as well as the greeting and description: they have no tabs of their own. `site.cover` picks what the left page shows under the name, the contents or up to four `site.photos` taped in.
+The first spread (the `home` section) holds About and Now as well as the greeting and description: they have no tabs of their own. The left page shows the name, the employer (linked to `site.employerUrl`) with the place on its own line, up to four `site.photos` taped in when `site.cover` is `photos`, and Now pinned to its foot. There is no contents list: the tabs are the contents. The right page has the greeting, description, About and Experience. Every other section opens with its title alone, under its tab; Reading shows one spread of recent books, with review slips and a link to the full shelf (`src/diary/reading.js`, `src/diary/reading.css`).
 
 ## Ask first, or leave alone
 

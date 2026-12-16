@@ -5,18 +5,15 @@
   // Only for the sections that are on: a switched-off Reading or Writing shows no books or posts anywhere.
   const on = new Set(DATA.pages.map(([id]) => id));
   const [view, posts] = await Promise.all([on.has("reading") && get("/reading/view.json"), on.has("writing") && get("/writing/elsewhere.json")]);
-  const human = (s) => s.replace(/[-_]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   const M = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
   const when = (iso) => { const d = new Date(iso); return `${d.getUTCDate()} ${M[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  DATA.shelfId = view?.userId;
   if (view && (view.read?.length || view.reading?.length)) {
-    DATA.books = [...(view.reading || []), ...(view.read || [])].map((b) => [
-      b.title, b.author,
-      b.shelves?.[0] ? human(b.shelves[0]) : b.readAt ? b.readAt.slice(0, 4) : "Not dated",
-      b.readAt ? Number(b.readAt.slice(0, 4)) : null,
-      b.rating === 5 ? 2 : b.rating === 4 ? 1 : 0,
-      b.review || "",
-      b.readAt || "",
-    ]);
+    // `open`: on the currently-reading shelf. `started` is when it went on a shelf, as the Sidebar shows it.
+    DATA.books = [...(view.reading || []).map((b) => ({ ...b, open: true })), ...(view.read || [])].map((b) => ({
+      id: String(b.id || b.title), title: b.title || "", author: b.author || "", cover: b.cover || "", pages: b.pages || 0, url: b.url || "", reviewUrl: b.reviewUrl || "",
+      rating: b.rating || 0, review: b.review || "", readAt: b.readAt || "", started: b.addedAt || "", open: !!b.open,
+    })).filter((b) => b.title);
     if (view.syncedAt) DATA.synced = when(view.syncedAt);
   }
   // Posts on Medium and Substack join the writing, newest first, minus the ones left out in the editor.
@@ -112,28 +109,37 @@ const tableRows = (heads, trs) => {
   return trs.map(r => typeof r === "string" ? B(r, { g }) : { ...r, g });
 };
 const listItems = items => { const g = "l" + groupSeq++; GROUPS[g] = { open: '<ul class="list">', close: "</ul>" }; return items.map(i => B(`<li>${i}</li>`, { g })); };
-const sectionNo = id => `Section ${pad(SECTIONS.findIndex(x => x.id === id) + 1)}`;
-const opener = s => [meta(sectionNo(s.id), tdate(DATA.updated)), head(s.tab)];
+// A section opens with its title alone (feedback 16 Dec 2026: the old "Section 04 · date" row repeated
+// the tab and showed the site's update date as if it were the page's).
+const opener = s => [head(s.tab)];
 const lnk = links => links.length ? `<span class="lnk">${links.map(([x, u]) => `<a href="${u}">${esc(x)}</a>`).join("")}</span>` : "";
 /* A piece's rendered Markdown, one block per top-level element; headings stay with what follows. */
 const htmlBlocks = html => [...new DOMParser().parseFromString(html, "text/html").body.children].map(el => B(el.outerHTML, { keep: /^H[1-6]$/.test(el.tagName) }));
 const pieceHref = w => w.link || "#" + essayId(w.id);
 const where = w => w.where ? ` <span class="tag">${esc(w.where)}</span>` : "";   // the chip beside a piece that lives on another site
+const library = readingShelf();
 const BLOCKS = {
   home: () => {
-    // Left page: the name, then the contents or (by choice) photos taped in. Right page: a few lines
-    // about the person, About and Now included; Writing, Research and Reading have their own tabs.
+    // Left page: the name, where they work (a link) and the place on a line of its own, photos taped in
+    // if chosen, and Now at the foot of the page. Right page: a few lines about the person and About.
+    // No contents list: the tabs down the side are the contents (feedback 16 Dec 2026).
     const photos = DATA.cover === "photos" ? DATA.photos : [];
-    const role = [DATA.employer && `<span data-field="site.employer">${esc(DATA.employer)}</span>`, DATA.place && `<span data-field="site.place">${esc(DATA.place)}</span>`].filter(Boolean).join(" · ");
+    const employer = DATA.employer && (DATA.employerUrl ? `<a href="${esc(DATA.employerUrl)}" data-field="site.employer">${esc(DATA.employer)}</a>` : `<span data-field="site.employer">${esc(DATA.employer)}</span>`);
+    const place = DATA.place && `<span data-field="site.place">${esc(DATA.place)}</span>`;
     const now = DATA.now.filter(([, items]) => items.length);
+    // A phone shows the spread as one column: there Now comes last, after About.
+    const phone = matchMedia("(max-width:760px)").matches;
+    const nowBlock = now.length ? [B(`<div class="nowfoot"><div class="lab">Now · <span data-field="now.updated">${esc(DATA.nowUpdated)}</span></div>${now.map(([h, items]) => `<p class="nowg" data-field="now.groups"><b>${esc(h)}</b> ${items.join(" ")}</p>`).join("")}</div>`)] : [];
     return [
       meta("Notebook", `Updated ${tdate(DATA.updated)}`),
       B(`<h1 class="name" data-field="site.name">${esc(DATA.name)}</h1>`, { keep: true }),
-      ...(role ? [para(role, "role")] : []),
+      ...(employer || place ? [B(`<p class="role">${[employer, place].filter(Boolean).join("<br>")}</p>`)] : []),
       B(`<div class="links" data-field="site.social">${DATA.social.map(([l, h]) => link(l, h)).join("")}</div>`),
       ...(photos.length
-        ? [B(`<div class="taped n${photos.length}" data-field="site.photos">${photos.map((src, i) => `<figure style="--r:${[-2.5, 1.8, -1.2, 2.4][i]}deg"><img src="${esc(src)}" alt="" width="400" height="400"></figure>`).join("")}</div>`)]
-        : SECTIONS.length > 1 ? [lab("Contents"), ...tableRows(null, SECTIONS.slice(1).map((t, j) => tr([td(pad(j + 2), "d"), td(link(t.tab, "#" + t.id)), td(`<span data-pn="${t.id}">p. 00</span>`, "k")])))] : []),
+        ? [B(`<div class="taped n${photos.length}${now.length ? " short" : ""}" data-field="site.photos">${photos.map((src, i) => `<figure style="--r:${[-2.5, 1.8, -1.2, 2.4][i]}deg"><img src="${esc(src)}" alt="" width="400" height="400"></figure>`).join("")}</div>`)]
+        : []),
+      // Now sits at the foot of the left page (.nowfoot in notebook.css), as one block so it is never split.
+      ...(phone ? [] : nowBlock),
       B(`<p class="hi" data-field="site.greeting">${esc(DATA.greeting || `Hi, I’m ${DATA.name.split(" ")[0]}.`)}</p>`, { break: true, keep: true }),
       B(`<p class="lead" data-field="site.oneLiner">${esc(DATA.oneLiner)}</p>`),
       ...(DATA.about.length ? [
@@ -143,9 +149,8 @@ const BLOCKS = {
       ] : []),
       ...(DATA.experience.length ? [lab(`Experience ${DATA.cv ? all("CV (PDF)", DATA.cv) : ""}`), ...tableRows(null, DATA.experience.map(e =>
         mark(tr([td(esc(e.when), "d"), td(`<b>${esc(e.role)}</b>, ${e.orgUrl ? link(e.org, e.orgUrl) : esc(e.org)}${e.summary ? sub(e.summary) : ""}`)]), "about.experience")))] : []),
-      ...(now.length ? [lab(`Now · <span data-field="now.updated">${esc(DATA.nowUpdated)}</span>`), ...now.map(([h, items]) => B(`<p class="nowg" data-field="now.groups"><b>${esc(h)}</b> ${items.join(" ")}</p>`))] : []),
-      ...(DATA.contact ? [lab("Contact"), B(`<p data-field="about.contact">${DATA.contact}</p>`)] : []),
       ...(DATA.facts.length ? [B(`<div class="cells" data-field="about.facts">${DATA.facts.map(([k, v]) => `<div><b>${esc(k)}</b>${v}</div>`).join("")}</div>`)] : []),
+      ...(phone ? nowBlock : []),
     ];
   },
   writing: s => {
@@ -177,33 +182,15 @@ const BLOCKS = {
       ...years.flatMap(y => [lab(String(y)), ...tableRows(null, DATA.research.items.filter(r => r.year === y).map(r => mark(
         tr([td(`${link(r.title, r.url)}<span class="s">${r.authors}${r.venue ? ` · <i>${esc(r.venue)}</i>` : ""}${r.note ? ` · ${r.note}` : ""}${lnk(r.links)}</span>`), td(esc(r.kind), "k")]), "research.items")))])];
   },
-  reading: s => {
-    // A reading log: what is open now, then the last BOOKS finished, by year. A whole shelf would be a
-    // notebook of its own; the rest is on Goodreads.
-    const BOOKS = 12;
-    const open = DATA.books.filter(b => !b[3]).slice(0, 4), read = DATA.books.filter(b => b[3]).sort((a, b) => b[6].localeCompare(a[6])).slice(0, BOOKS);
-    const groups = []; if (open.length) groups.push(["Reading now", open]);
-    for (const b of read) { const y = String(b[3]); const g = groups.find(x => x[0] === y); g ? g[1].push(b) : groups.push([y, [b]]); }
-    const rows = [];
-    for (const [topic, bs] of groups) {
-      rows.push(B(`<tr class="g"><td colspan="2">${esc(topic)}</td></tr>`, { keep: true }));
-      // A review is a line here, not the whole piece.
-      const line = n => { const t = String(n).replace(/\s+/g, " ").trim(); return t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, "") + "…" : t; };
-      for (const [t, a, , y, m, n] of bs) rows.push(mark(tr([td(`${m === 2 ? "* " : ""}${link(t, bookUrl(t))}${sub(esc(a), n ? esc(line(n)) : "")}`), td(y || "Open", "k")]), "site.goodreads"));
-    }
-    const more = DATA.books.filter(b => b[3]).length - read.length;
-    return [...opener(s),
-      ...(DATA.reading.intro ? [B(`<p data-field="reading.intro">${esc(DATA.reading.intro)}</p>`)] : []),
-      para(`Books are synced from my <a href="https://www.goodreads.com/">Goodreads</a> “read” shelf${DATA.synced ? `, ${esc(DATA.synced)}` : ""}. An asterisk marks the ones I would press into your hands.`),
-      ...(rows.length ? [lab("Books"), ...tableRows(null, rows)] : []),
-      ...(more > 0 ? [para(`${more} more on <a href="${DATA.goodreads}">Goodreads</a>.`, "fn")] : []),
-      ...(DATA.reading.links.length ? [lab("Links"), ...tableRows(null, DATA.reading.links.map(l => tr([td(`${link(l.title, l.url)}${sub(esc(l.by), l.note ? l.note : "")}`), td(`${esc(l.kind)}${l.date ? ` · ${esc(l.date)}` : ""}`, "k")])))] : [])];
-  },
+  reading: () => [B(library.mobile()), ...readingLinks()],
 };
+function readingLinks() {
+  return DATA.reading.links.length ? [lab("Links"), ...tableRows(null, DATA.reading.links.map(l => tr([td(`${link(l.title, l.url)}${sub(esc(l.by), l.note ? l.note : "")}`), td(`${esc(l.kind)}${l.date ? ` · ${esc(l.date)}` : ""}`, "k")])))] : [];
+}
 /* Your pages (content/pages): the title, the photo if there is one, then the Markdown, flowing over
    as many pages as it needs, like an essay. They have no doodle of their own. */
 const OWN = new Map(DATA.own.map(p => [p.id, p]));
-const ownBlocks = (s, p) => [meta(sectionNo(s.id), tdate(DATA.updated)), B(`<h1 class="h" data-field="pages:${s.id}.title">${esc(s.tab)}</h1>`, { keep: true }),
+const ownBlocks = (s, p) => [B(`<h1 class="h" data-field="pages:${s.id}.title">${esc(s.tab)}</h1>`, { keep: true }),
   ...(p.photo ? [B(`<figure class="photo" data-field="pages:${s.id}.photo"><img src="${esc(p.photo)}" alt="" width="400" height="400"></figure>`)] : []),
   ...htmlBlocks(p.html)];
 const blocksFor = s => OWN.has(s.id) ? ownBlocks(s, OWN.get(s.id))
@@ -277,9 +264,15 @@ function paginate(blocks, box, H) {
    turned) and a right page (its front). ANCHOR maps every hash to the leaf that shows it. */
 let PAGES = [], pageEls = {}, ANCHOR = Object.create(null);
 const idx = id => PAGES.findIndex(p => p.id === id);
-const FLAG = ["#e9dcbf", "#e2d2ae", "#dbc9a3", "#e6d8ba", "#dfcfa9", "#ecdfc5", "#d8c59c"];
-$("#tabs").innerHTML = '<li class="shade" role="presentation" aria-hidden="true"></li>' + SECTIONS.map((s, i) =>
-  `<li class="tab" role="presentation"><button role="tab" id="tab-${s.id}" aria-controls="page-${s.id}" data-id="${s.id}" style="--c:${FLAG[i % FLAG.length]}"><small>${pad(i + 1)}</small><span>${esc(s.tab)}</span></button></li>`).join("");
+// Each section has a paper divider on desktop and a brighter flag on phones.
+const TAB_COLOURS = [
+  ["#efd275", "#f7e379"], ["#e7ad9e", "#f6b3c6"], ["#a4c5d3", "#a9d4ef"],
+  ["#b5c795", "#c4e39a"], ["#e6b786", "#f8c48f"], ["#c3b3d5", "#cfbaf0"], ["#9fcabf", "#a7e0cf"],
+];
+$("#tabs").innerHTML = SECTIONS.map((s, i) => {
+  const [divider, flag] = TAB_COLOURS[i % TAB_COLOURS.length];
+  return `<li class="tab" role="presentation"><button role="tab" id="tab-${s.id}" aria-controls="page-${s.id}" data-id="${s.id}" style="--divider:${divider};--c:${flag}"><span>${esc(s.tab)}</span></button></li>`;
+}).join("");
 
 function build() {
   const paged = !matchMedia("(max-width:760px)").matches;   // a phone scrolls each section instead
@@ -292,7 +285,9 @@ function build() {
     const box = $(".pg", m), cs = getComputedStyle(box);
     const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     for (const s of SECTIONS) {
-      const pages = paginate(blocksFor(s), box, H);
+      const pages = s.id === "reading"
+        ? library.spread(H, assemble(readingLinks()))
+        : paginate(blocksFor(s), box, H);
       firstPage[s.id] = n + 1;
       for (let q = 0; q < pages.length; q += 2) leaves.push({ section: s.id, left: pages[q], right: pages[q + 1] || { html: "", anchors: [] } });
       n += pages.length + pages.length % 2;
@@ -336,7 +331,8 @@ let current = null;
 /* The halves bow up from the wire by --bend (notebook.css), so a leaf starts at the right page's
    angle and lands at the left page's, a little short of a flat half turn. */
 const bendDeg = () => parseFloat(getComputedStyle($("#book")).getPropertyValue("--bend")) || 0;
-function pose(t, N, b = 0) {
+function pose(strips, t, b) {
+  const N = strips.length;
   const rotation = b + (180 - 2 * b) * t;
   const bend = 82 * Math.sin(Math.PI * t);
   const crease = .82 - .58 * t;
@@ -345,69 +341,78 @@ function pose(t, N, b = 0) {
     const curve = u * u * (3 - 2 * u);
     return rotation + bend * (curve - .42);
   };
-  let previous = 0;
-  return Array.from({length:N}, (_, i) => {
-    const start = tangent(i / N), end = tangent((i + 1) / N);
+  const dark = phi => .32 * (1 - Math.abs(Math.cos(phi * Math.PI / 180)));
+  let previous = 0, left = dark(tangent(0));
+  for (let i = 0; i < N; i++) {
+    const s = strips[i];
     const angle = tangent((i + .5) / N);
-    const hinge = angle - previous;
+    const right = dark(tangent((i + 1) / N));
+    s.el.style.transform = `rotateY(${previous - angle}deg)`;
+    // The reverse is mirrored, so its right edge shares the front's left shade.
+    s.left.style.opacity = s.backRight.style.opacity = left;
+    s.right.style.opacity = s.backLeft.style.opacity = right;
     previous = angle;
-    return [hinge, start, end];
-  });
+    left = right;
+  }
 }
 // Sinusoidal easing keeps acceleration continuous through the middle of a turn.
 const easeInOut = x => (1 - Math.cos(Math.PI * x)) / 2;
-const MOTION = { page: 620, leaf: 400, stagger: 130, riffle: 1400, arrival: 800, opening: 1250 };   // ms. A riffled leaf is quicker than a deliberate turn, and about three are in the air at once: more than that and the browser stops sorting the 3D layers.
+// At most three moving leaves overlap. More can break the browser's 3D layer sorting.
+const MOTION = { page: 540, leaf: 360, stagger: 120, arrival: 800, opening: 1250 };
 function run(ms, onUpdate, onDone) {
-  let raf, t0; const step = now => { t0 ??= now; const e = Math.min(ms, now - t0); onUpdate(e); e < ms ? raf = requestAnimationFrame(step) : onDone?.(); };
+  let raf, previous, elapsed = 0;
+  const step = now => {
+    // A missed frame mustn't skip the curl or start several leaves at once.
+    elapsed = Math.min(ms, elapsed + Math.min(1000 / 30, now - (previous ?? now)));
+    previous = now;
+    onUpdate(elapsed);
+    if (elapsed < ms) raf = requestAnimationFrame(step);
+    else onDone();
+  };
   raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
 }
 
 /* Build the strips for the leaf `page`, whose back is the left page `backIndex`. W is the page width; `page` may be hidden. */
-function buildSheet(page, backIndex, W, N) {
+function buildSheet({ page, back: backIndex }, W, N, bend) {
   // Strip edges are whole pixels, so every slice of text is drawn where the page draws it.
   const face = $(".face.front", page), edge = i => Math.round(i * W / N);
-  const scroll = $(".pg", face).scrollTop;
-  const backScroll = backIndex === Number($("#lp").dataset.pageIndex) ? $("#lp .pg").scrollTop : 0;
-  const root = document.createElement("div"); root.className = "sheet3d"; root.inert = true; root.setAttribute("aria-hidden", "true");
+  const root = document.createElement("div"); root.className = "sheet3d clone"; root.inert = true; root.setAttribute("aria-hidden", "true");
   const back = document.createElement("div"); back.className = "face lp"; back.innerHTML = leftHTML(backIndex); back.style.width = W + "px";
   const strips = []; let parent = root;
   for (let i = 0; i < N; i++) {
     const w = edge(i + 1) - edge(i);
     const s = document.createElement("div"); s.className = "strip"; s.style.left = (i ? edge(i) - edge(i - 1) : 0) + "px"; s.style.width = (w + .7) + "px";
     const cf = document.createElement("div"); cf.className = "cut front";
-    const clone = face.cloneNode(true); clone.classList.add("clone"); clone.style.width = W + "px"; clone.style.left = -edge(i) + "px"; clone.setAttribute("inert", "");
-    cf.append(clone);
     const cb = document.createElement("div"); cb.className = "cut back";
     // Mirror around the true strip width, not its anti-alias overlap.
     // Using the enlarged box's center shifted the back by .7px on landing.
     cb.style.transformOrigin = "0 50%";
     cb.style.transform = `translateX(${w}px) rotateY(180deg)`;
-    const bc = back.cloneNode(true); bc.style.left = -(W - edge(i + 1)) + "px"; cb.append(bc);
-    const lf = document.createElement("div"); lf.className = "lt"; const lb = lf.cloneNode();
-    cf.append(lf); cb.append(lb); s.append(cf, cb); parent.append(s); parent = s;
-    strips.push({ el: s, lf, lb });
+    // Clip each pair of gradients with its own paper face so their edges stay
+    // aligned through the turn, including the overlap on the mirrored side.
+    const left = document.createElement("div"), right = document.createElement("div");
+    left.className = "shade-left"; right.className = "shade-right";
+    const backLeft = left.cloneNode(), backRight = right.cloneNode();
+    cf.append(left, right); cb.append(backLeft, backRight);
+    s.append(cf, cb); parent.append(s); parent = s;
+    strips.push({ el: s, cf, cb, left, right, backLeft, backRight });
   }
   // Keep the animated leaf independent of the pages being shown/hidden.
   // Otherwise changing a page's stacking context can re-rasterize its 3D children.
-  root.style.left = "50%"; root.style.zIndex = "6";
-  $("#book").append(root);
-  root.querySelectorAll(".cut.front .pg").forEach(el => el.scrollTop = scroll);
-  root.querySelectorAll(".cut.back .pg").forEach(el => el.scrollTop = backScroll);
-  strips.forEach(({lf, lb}) => {
-    lf.style.background = "linear-gradient(90deg, #1a1410dd, #1a1410bb)";
-    lb.style.background = "linear-gradient(270deg, #1a1410dd, #1a1410bb)";
-  });
-  const dark = phi => (.4 * (1 - Math.abs(Math.cos(phi * Math.PI / 180)))).toFixed(3);
-  const b = bendDeg();
-  return { root, back, apply(t) {
-    const P = pose(t, N, b);
-    strips.forEach((s, i) => {
-      const [a, p0, p1] = P[i]; s.el.style.transform = `rotateY(${-a}deg)`;
-      const d0 = dark(p0), d1 = dark(p1);
-      const shade = (Number(d0) + Number(d1)) / 2;
-      s.lf.style.opacity = shade; s.lb.style.opacity = shade;
-    });
-  }, remove() { root.remove(); } };
+  return {
+    root, back,
+    apply(t) { pose(strips, t, bend); },
+    remove() { root.remove(); },
+    fill(front) {
+      const source = front ? face : back;
+      strips.forEach(({ cf, cb }, i) => {
+        const clone = source.cloneNode(true);
+        clone.style.width = W + "px";
+        clone.style.left = (front ? -edge(i) : edge(i + 1) - W) + "px";
+        (front ? cf : cb).prepend(clone);
+      });
+    }
+  };
 }
 
 function setChrome(id) {
@@ -415,6 +420,8 @@ function setChrome(id) {
   document.querySelectorAll(".tab").forEach(t => {
     const b = $("button", t), on = b.dataset.id === selected;
     t.classList.toggle("on", on); b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1;
+    // On a phone the tabs are a strip along the top that may scroll sideways: keep the current one in view.
+    if (on && matchMedia("(max-width:760px)").matches) { const strip = $("#tabs"), l = t.offsetLeft, r = l + t.offsetWidth; if (l < strip.scrollLeft || r > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = l - 10; }
   });
   $("[data-prev]", pageEls[id]).disabled = i === 0;
   $("[data-next]", pageEls[id]).disabled = i >= PAGES.length - 1;
@@ -461,31 +468,60 @@ function turnTo(id, animate = true, onDone = () => {}) {
   const leaves = leavesBetween(from, id), k = leaves.length;
   const flat = forward ? next : prev;
   const duration = k === 1 ? MOTION.page : MOTION.leaf;
-  const stagger = k === 1 ? 0 : Math.min(MOTION.stagger, (MOTION.riffle - duration) / (k - 1));
+  const stagger = MOTION.stagger;
   const total = (k - 1) * stagger + duration;
-  // Measure an incoming leaf without exposing its flat face above the current one.
-  next.classList.add("show"); next.style.zIndex = 0; prev.style.zIndex = 2;
-  const W = $(".face.front", flat).offsetWidth; // layout width: the halves are bent and the stage tilted, so a bounding box would be wrong
-  const stripCount = k === 1 ? 24 : 12;   // a riffle moves fast; fewer strips keep it smooth
+  // Both halves are the same width. Read the visible spread once, before adding
+  // any strips, so a riffle never needs to measure the DOM while it moves.
+  const W = $(".face.front", prev).offsetWidth, bend = bendDeg();
+  const scroll = forward ? $(".pg", prev).scrollTop : $("#lp .pg").scrollTop;
+  const stripCount = k === 1 ? 16 : 8;
   const sheets = [];
-  const build = o => {
-    const s = buildSheet(leaves[o].page, leaves[o].back, W, stripCount);
-    if (k > 1) s.root.classList.add("riffle");
-    s.root.style.transform = `translateZ(${(k - o) * .03 + .001}px)`;   // the next leaf to move rests on top
-    s.apply(forward ? 0 : 1);
-    return sheets[o] = s;
+  // Keep the leaves in one 3D context, below the fixed spiral.
+  const stack = document.createElement("div");
+  stack.className = "turn-stack";
+  $("#book").append(stack);
+  // Prepare each leaf one stagger early. Only its exposed side needs to be
+  // present on the first paint. The next frame can lay out the reverse.
+  let pendingReverse = null;
+  const fillReverse = () => {
+    if (!pendingReverse) return;
+    pendingReverse.fill(!forward);
+    pendingReverse = null;
   };
-  let topRight = prev, tintR = $(".under", prev), tintL = $("#left .under");
+  const build = o => {
+    const s = buildSheet(leaves[o], W, stripCount, bend);
+    s.root.style.transform = `translateZ(${(k - o) * .03 + .001}px)`;   // the next leaf to move rests on top
+    s.fill(forward);
+    pendingReverse = s;
+    s.apply(forward ? 0 : 1);
+    stack.append(s.root);
+    // Only the exposed side of the first leaf can have scrolled. Setting
+    // scrollTop even to zero would force layout for the entire new sheet.
+    if (o === 0 && scroll) s.root.querySelectorAll(forward ? ".cut.front .pg" : ".cut.back .pg").forEach(el => el.scrollTop = scroll);
+    sheets[o] = s;
+  };
+  let topRight = flat, tintR = $(".under", flat), tintL = $("#left .under");
   const land = o => {   // an intermediate leaf joins the pile it landed on
     const s = sheets[o]; s.remove(); s.gone = true;
     if (forward) { $("#lp").replaceChildren(...s.back.childNodes); $("#lp").dataset.pageIndex = leaves[o].back; }
-    else { const p = leaves[o].page; topRight.style.zIndex = 0; p.classList.add("show"); p.inert = true; p.style.zIndex = 2; topRight = p; tintR = $(".under", p); }
+    else {
+      tintR.style.opacity = 0;
+      topRight.classList.remove("show");
+      topRight = leaves[o].page;
+      topRight.classList.add("show"); topRight.inert = true; topRight.style.zIndex = 2;
+      tintR = $(".under", topRight);
+    }
   };
   const paintAll = elapsed => {
+    fillReverse();
     let shadeR = 0, shadeL = 0;
     for (let o = 0; o < k; o++) {
       const delay = o * stagger;
-      if (!sheets[o]) { if (elapsed < delay - stagger) break; build(o); }
+      if (!sheets[o]) {
+        if (elapsed >= delay - stagger) build(o);
+        break;
+      }
+      if (elapsed <= delay) break;
       const s = sheets[o];
       if (s.gone) continue;
       const u = Math.max(0, Math.min(1, (elapsed - delay) / duration)), t = easeInOut(u);
@@ -495,7 +531,7 @@ function turnTo(id, animate = true, onDone = () => {}) {
     }
     tintR.style.opacity = shadeR * .9; tintL.style.opacity = shadeL * .9;
   };
-  paintAll(0);
+  build(0);
   let done = false, landing = false, frame = null, cancel = () => {};
   let dissolve = [];
   const cleanup = (continueRoute) => {
@@ -503,7 +539,7 @@ function turnTo(id, animate = true, onDone = () => {}) {
     done = true;
     cancelAnimationFrame(frame); cancel();
     dissolve.forEach(animation => animation.cancel());
-    sheets.forEach(s => s.remove()); finishTurn = null;
+    stack.remove(); finishTurn = null;
     if (continueRoute) onDone();
   };
   finishTurn = (continueRoute = false) => {
@@ -514,8 +550,6 @@ function turnTo(id, animate = true, onDone = () => {}) {
     // Land the last leaf on its exact plane and DOM; every other leaf is already the pile or never left it.
     const last = sheets[k - 1];
     sheets.forEach((s, o) => { if (o < k - 1) s.remove(); });
-    last?.apply(forward ? 1 : 0);
-    last?.root.classList.remove("riffle");   // at rest it gets its grain back, so the page under it is the same picture
     settle(forward && last ? last.back : null);
     tintR.style.opacity = 0; tintL.style.opacity = 0;
     if (!continueRoute || !last) { cleanup(false); if (continueRoute) onDone(); return; }
@@ -524,8 +558,8 @@ function turnTo(id, animate = true, onDone = () => {}) {
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         if (done) return;
-        dissolve = [...last.root.querySelectorAll(".cut")].map(surface =>
-          surface.animate([{opacity:1}, {opacity:0}], {duration:80, easing:"linear", fill:"forwards"}));
+        dissolve = [...last.root.querySelectorAll(forward ? ".cut.back" : ".cut.front")].map(surface =>
+          surface.animate([{opacity:1}, {opacity:0}], {duration:60, easing:"linear", fill:"forwards"}));
         dissolve[0].onfinish = () => cleanup(true);
       });
     });
@@ -535,6 +569,8 @@ function turnTo(id, animate = true, onDone = () => {}) {
   frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() => {
       if (done) return;
+      fillReverse();
+      if (k > 1) build(1);
       prev.inert = true;
       prev.classList.toggle("show", !forward);
       next.classList.toggle("show", forward);
@@ -558,7 +594,7 @@ function flipTo(target, animate = true, push = true) {
   const book = $("#book");
   const canAnimate = animate && !reducedMotion() && !matchMedia("(max-width:760px)").matches;
   book.setAttribute("aria-busy", String(canAnimate && current !== null && current !== id));
-  const complete = () => { if (version !== navigationVersion) return; book.setAttribute("aria-busy", "false"); setChrome(id); };
+  const complete = () => { if (version === navigationVersion) book.setAttribute("aria-busy", "false"); };
   turnTo(id, canAnimate, complete);
 }
 function movePage(direction, animate = true) {
@@ -610,8 +646,6 @@ addEventListener("resize", () => {
 await document.fonts.ready;   // the pages are measured, so the faces must be the final ones
 build();
 flipTo(fromHash(), false, false);
-
-flipTo(fromHash(), false, false);
 /* The closed notebook arrives from below right, then opens around the wire spine.
    Native animations are cancelled cleanly on input, resize or reduced motion. */
 function openNotebook() {
@@ -619,7 +653,7 @@ function openNotebook() {
   const book = $("#book");
   const cover = document.createElement("div"); cover.className = "entry-cover"; cover.inert = true; cover.setAttribute("aria-hidden", "true");
   // Outside, a plain cover. Inside, the first left page itself.
-  cover.innerHTML = `<div class="face front"><div class="pg"><div class="meta"><span>Notebook</span><span>Updated ${tdate(DATA.updated)}</span></div><h1 class="name">${esc(DATA.name)}</h1><p class="role">${esc(DATA.employer)} · ${esc(DATA.place)}</p></div></div><div class="face lp entry-back">${leftHTML(0)}</div>`;
+  cover.innerHTML = `<div class="face front"><div class="pg"><div class="meta"><span>Notebook</span><span>Updated ${tdate(DATA.updated)}</span></div><h1 class="name">${esc(DATA.name)}</h1><p class="role">${[DATA.employer, DATA.place].filter(Boolean).map(esc).join("<br>")}</p></div></div><div class="face lp entry-back">${leftHTML(0)}</div>`;
   book.append(cover); book.classList.add("entering");
   const shift = -book.offsetWidth / 4;
   const animations = [];

@@ -138,7 +138,7 @@ singletons:
       - { label: Employer, name: employer, widget: string, required: false }
       - { label: Employer link, name: employerUrl, widget: string, required: false }
       - { label: Photo, name: photo, widget: image, required: false, hint: "Beside About, on the first spread. Also used when someone shares your site." }
-      - { label: First page, name: cover, widget: select, default: contents, required: false, hint: "What the left page shows under your name.", options: [ { label: "Contents: the list of your sections", value: contents }, { label: "Photos: up to four, taped in", value: photos } ] }
+      - { label: First page, name: cover, widget: select, default: contents, required: false, hint: "What the left page shows under your name, above Now.", options: [ { label: "Nothing: just your name and Now", value: contents }, { label: "Photos: up to four, taped in", value: photos } ] }
       - { label: Photos, name: photos, widget: list, required: false, max: 4, field: { label: Photo, name: photo, widget: image }, hint: "Up to four, for a first page of photos." }${links("social", "Social links", "Email first, as mailto:you@example.com")}
       - { label: Accent colour, name: accent, widget: select, default: aerospace-orange, hint: "Used for the favicon and the link-preview cards.", options: [ ${accents.map((a) => `{ label: "${a.label}", value: ${a.id}, color: "${a.light}" }`).join(", ")} ] }
       - { label: Shelf Sync code, name: shelfSync, widget: string, required: false, hint: "Goodreads no longer lets sites read shelves by themselves. Install the Shelf Sync for Goodreads extension in Chrome, enter this site's address in it, and paste the code it shows here. It then sends your shelves every 12 hours.${sampleWarning}" }
@@ -244,7 +244,7 @@ site_pages:
   - id: home
     label: First spread
     url: /#home
-    lede: "The first two pages of your notebook: your name and the contents (or photos) on the left, then a few lines about you on the right."
+    lede: "The first two pages of your notebook: your name, your photos if you choose, and Now on the left, then a few lines about you on the right."
     fields:
       - site.greeting
       - site.oneLiner

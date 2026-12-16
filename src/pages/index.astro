@@ -8,6 +8,8 @@ import "@fontsource-variable/geist/wght.css";
 import "@fontsource-variable/geist/wght-italic.css";
 import "@fontsource-variable/eb-garamond/wght.css";
 import css from "../diary/notebook.css?raw";
+import shelf from "../diary/reading.js?raw";
+import shelfCSS from "../diary/reading.css?raw";
 import notebook from "../diary/notebook.js?raw";
 import { about, currentRole, day, freshness, inline, markMe, menu, monthYear, now, origin, owner, ownPages, reading, repo, research, shown, site, template, whereIs, writing, writingPage, years } from "../lib/content";
 
@@ -64,7 +66,7 @@ const DATA = {
   reading: { intro: reading.intro, links: (on.has("reading") ? reading.links : []).map((l) => ({ title: l.title, by: l.by, kind: l.kind, date: l.date ? monthYear(l.date) : "", note: inline(l.note), url: l.url })) },
   books: [], synced: "", goodreads: site.goodreads.trim() || "https://www.goodreads.com/",
 };
-const script = `const DATA = ${JSON.stringify(DATA).replace(/</g, "\\u003c")};\n${notebook}`;
+const script = `const DATA = ${JSON.stringify(DATA).replace(/</g, "\\u003c")};\n${notebook}\n${shelf}`;
 
 // SEO and link previews, as in the Sidebar's Base layout: one page, so one card.
 const description = site.oneLiner;
@@ -104,7 +106,7 @@ const ld = { "@context": "https://schema.org", "@type": "WebSite", name: site.na
 {owner && <meta name="portfolio-owner" content={owner}>}
 {repo && <meta name="portfolio-repo" content={repo}>}
 {on.has("reading") && <link rel="alternate" type="application/json" href="/reading/view.json" title="Reading">}
-<style is:inline set:html={css}></style>
+<style is:inline set:html={css + "\n" + shelfCSS}></style>
 </head>
 <body>
   <!-- The owner's content/custom.css: first in the body, so it comes after every stylesheet Astro adds to the head (and wins), yet still loads before anything is drawn. -->
@@ -122,6 +124,7 @@ const ld = { "@context": "https://schema.org", "@type": "WebSite", name: site.na
   </div>
 </main>
 <noscript>This notebook needs JavaScript to turn its pages.{on.has("writing") && <> <a href="/rss.xml">Writing</a>.</>}{on.has("reading") && <> <a href="/reading/books.json">Books</a>.</>}</noscript>
+<dialog class="review-slip" aria-labelledby="slip-title"></dialog>
 <script type="module" is:inline set:html={script}></script>
 </body>
 </html>
