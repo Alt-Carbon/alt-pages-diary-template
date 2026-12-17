@@ -185,7 +185,7 @@ const BLOCKS = {
   reading: () => [B(library.mobile()), ...readingLinks()],
 };
 function readingLinks() {
-  return DATA.reading.links.length ? [lab("Links"), ...tableRows(null, DATA.reading.links.map(l => tr([td(`${link(l.title, l.url)}${sub(esc(l.by), l.note ? l.note : "")}`), td(`${esc(l.kind)}${l.date ? ` · ${esc(l.date)}` : ""}`, "k")])))] : [];
+  return DATA.reading.links.length ? [lab("Longforms"), ...tableRows(null, DATA.reading.links.map(l => mark(tr([td(`${link(l.title, l.url)}${sub(esc(l.by), l.note ? l.note : "")}`), td(`${esc(l.kind)}${l.date ? ` · ${esc(l.date)}` : ""}`, "k")]), "reading.links")))] : [];
 }
 /* Your pages (content/pages): the title, the photo if there is one, then the Markdown, flowing over
    as many pages as it needs, like an essay. They have no doodle of their own. */
@@ -285,8 +285,9 @@ function build() {
     const box = $(".pg", m), cs = getComputedStyle(box);
     const H = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
     for (const s of SECTIONS) {
+      // Reading: one spread of books, then Longforms on spreads of their own (a full shelf leaves no room under it).
       const pages = s.id === "reading"
-        ? library.spread(H, assemble(readingLinks()))
+        ? [...library.spread(H, ""), ...(DATA.reading.links.length ? paginate(readingLinks(), box, H) : [])]
         : paginate(blocksFor(s), box, H);
       firstPage[s.id] = n + 1;
       for (let q = 0; q < pages.length; q += 2) leaves.push({ section: s.id, left: pages[q], right: pages[q + 1] || { html: "", anchors: [] } });

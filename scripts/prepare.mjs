@@ -204,6 +204,20 @@ singletons:
     fields:
           - { label: Show the Reading page, name: show, widget: boolean, default: true, required: false, hint: "${SAMPLE ? "⚠️ No Goodreads profile yet, so this shows a sample shelf. " : ""}Off hides the page from the menu and the home page." }
           - { label: Subtitle, name: intro, widget: text, required: false, hint: "One line under the Reading title. Also the page's description in search results and link previews." }
+          - label: Longforms
+            name: links
+            widget: list
+            required: false
+            collapsed: true
+            summary: "{{fields.title}}"
+            hint: "Articles, essays, talks and podcasts you'd pass on. They show on the Reading page after your books, newest first."
+            fields:
+              - { label: Title, name: title, widget: string }
+              - { label: By, name: by, widget: string, required: false, hint: "The author, or the site or show." }
+              - { label: Link, name: url, widget: string, hint: "The address. The title links here." }
+              - { label: Kind, name: kind, widget: select, default: Article, options: [${LINK_KINDS.join(", ")}] }
+              - { label: Date, name: date, widget: datetime, format: YYYY-MM-DD, time_format: false, required: false, hint: "When you read it or it came out. Dated ones are listed first, newest first." }
+              - { label: Note, name: note, widget: string, required: false, hint: "A line on why it's worth reading." }
   - name: writing_page
     label: Writing page
     icon: edit_note
@@ -267,8 +281,8 @@ site_pages:
     label: Reading
     url: /#reading
     show: reading.show
-    lede: "Your Goodreads shelf, kept up to date by the Shelf Sync extension. Until it is connected, the tab shows a sample shelf."
-    fields: [site.shelfSync, reading.intro, site.goodreads]
+    lede: "Your Goodreads shelf, kept up to date by the Shelf Sync extension, and the longforms you'd pass on. Until Shelf Sync is connected, the tab shows a sample shelf."
+    fields: [site.shelfSync, reading.intro, reading.links, site.goodreads]
   - { own: pages, entry_url: "/#{slug}" }
 collections:
   - name: writing
